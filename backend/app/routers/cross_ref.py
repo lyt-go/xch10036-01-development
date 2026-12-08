@@ -113,6 +113,7 @@ def _summarize(module: str, row: dict[str, Any]) -> dict[str, Any]:
         "vibration_data": ["id", "记录编号", "传感器编号", "振动频率", "振幅峰值", "status"],
         "displacement_data": ["id", "记录编号", "传感器编号", "水平位移", "竖向位移", "status"],
         "inspection_task": ["id", "任务编号", "对应桥梁", "巡检类型", "status"],
+        "inspection_handover": ["id", "交接单编号", "对应桥梁", "交班班组", "接班班组", "未检部位", "status"],
         "defect_record": ["id", "病害编号", "对应桥梁", "病害类型", "严重等级", "status"],
         "repair_plan": ["id", "方案编号", "对应病害", "维修工艺", "status"],
         "load_test": ["id", "试验编号", "对应桥梁", "试验类型", "status"],

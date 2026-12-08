@@ -18,6 +18,10 @@ export type ModuleMeta = {
   actions: string[]
   actionTargets: Record<string, string>
   hold?: { action: string; source: string; match_field: string; source_status: string; message: string } | null
+  // 部位级动作（如交接单补报）需要的额外入参字段
+  actionParams?: Record<string, string[]>
+  // 登记弹窗中必填字段的数量（默认前 3 个）
+  requiredCount?: number
   metrics: string[]
 }
 

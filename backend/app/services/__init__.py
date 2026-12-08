@@ -8,6 +8,7 @@ from app.services.strain_data import StrainDataService
 from app.services.vibration_data import VibrationDataService
 from app.services.displacement_data import DisplacementDataService
 from app.services.inspection_task import InspectionTaskService
+from app.services.inspection_handover import InspectionHandoverService
 from app.services.defect_record import DefectRecordService
 from app.services.repair_plan import RepairPlanService
 from app.services.load_test import LoadTestService
@@ -30,6 +31,7 @@ SERVICES: dict[str, BaseModuleService] = {
     "vibration_data": VibrationDataService(),
     "displacement_data": DisplacementDataService(),
     "inspection_task": InspectionTaskService(),
+    "inspection_handover": InspectionHandoverService(),
     "defect_record": DefectRecordService(),
     "repair_plan": RepairPlanService(),
     "load_test": LoadTestService(),

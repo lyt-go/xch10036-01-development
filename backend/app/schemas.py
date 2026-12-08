@@ -29,3 +29,8 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 部位级动作（交接单的补报/核对等）需要携带部位与证据字段
+    part: str | None = None
+    signature: str | None = None
+    arrived_at: str | None = None
+    note: str | None = None

@@ -25,6 +25,7 @@ from app.services.strain_data import StrainDataService
 from app.services.vibration_data import VibrationDataService
 from app.services.displacement_data import DisplacementDataService
 from app.services.inspection_task import InspectionTaskService
+from app.services.inspection_handover import InspectionHandoverService
 from app.services.defect_record import DefectRecordService
 from app.services.repair_plan import RepairPlanService
 from app.services.load_test import LoadTestService
@@ -319,16 +320,16 @@ class TestStoreOperations:
     """测试 Store 的基础 CRUD 和跨模块数据操作。"""
 
     def test_module_names(self):
-        """应该有 20 个模块。"""
+        """应该有 21 个模块。"""
         names = store.module_names()
-        assert len(names) == 20, f"预期 20 个模块, got {len(names)}"
+        assert len(names) == 21, f"预期 21 个模块, got {len(names)}"
 
     def test_overview(self):
         """运营概览应有正确的统计。"""
         overview = store.overview()
         assert "cards" in overview
         assert "modules" in overview
-        assert len(overview["modules"]) == 20
+        assert len(overview["modules"]) == 21
 
     def test_cross_ref_creation_and_query(self):
         """跨模块引用添加和查询。"""
@@ -359,7 +360,7 @@ class TestStoreOperations:
 # ===== 领域服务完整性测试 =====
 
 class TestDomainServiceIntegrity:
-    """验证所有 20 个领域服务的完整性。"""
+    """验证所有 21 个领域服务的完整性。"""
 
     ALL_SERVICES = [
         ("bridge_register", BridgeRegisterService, "已建档"),
@@ -368,6 +369,7 @@ class TestDomainServiceIntegrity:
         ("vibration_data", VibrationDataService, "已采集"),
         ("displacement_data", DisplacementDataService, "已采集"),
         ("inspection_task", InspectionTaskService, "待派发"),
+        ("inspection_handover", InspectionHandoverService, "待签收"),
         ("defect_record", DefectRecordService, "待确认"),
         ("repair_plan", RepairPlanService, "编制中"),
         ("load_test", LoadTestService, "待试验"),

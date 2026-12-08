@@ -64,6 +64,15 @@
           </td>
           <td>
             <button
+              v-if="row.部位明细"
+              class="link"
+              type="button"
+              :data-testid="`parts-${row.id}`"
+              @click="toggleParts(row)"
+            >
+              {{ detailRow === row.id ? '收起部位' : '部位明细' }}
+            </button>
+            <button
               class="link"
               type="button"
               :data-testid="`cross-ref-${row.id}`"
@@ -80,6 +89,38 @@
         </tr>
       </tbody>
     </table></div>
+
+    <!-- 交接单部位明细面板：东、西支座各自独立，展示补报凭据与处置结果 -->
+    <div v-if="partDetail" class="cross-ref-panel" data-testid="part-panel">
+      <h4>部位明细 - {{ partDetail.交接单编号 }}（{{ partDetail.对应桥梁 }}）</h4>
+      <div class="table-scroll"><table class="data-table">
+        <thead>
+          <tr>
+            <th>部位</th><th>部位状态</th><th>关联待办</th><th>补报签名</th>
+            <th>到场时间</th><th>领取时间</th><th>处置结果</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="part in partDetail.部位明细" :key="part.部位">
+            <td>{{ part.部位 }}</td>
+            <td>{{ part.部位状态 }}</td>
+            <td>{{ part.待办任务编号 || '—' }}</td>
+            <td>{{ part.补报签名 || '—' }}</td>
+            <td>{{ part.补报到场时间 || '—' }}</td>
+            <td>{{ part.领取时间 || '—' }}</td>
+            <td>{{ part.处置结果 || '—' }}</td>
+          </tr>
+        </tbody>
+      </table></div>
+      <h5>操作记录</h5>
+      <ul class="log-list">
+        <li v-for="(log, index) in partDetail.操作记录" :key="index">
+          <span class="log-time">{{ log.时间 }}</span>
+          <span class="cross-type">{{ log.动作 }}</span>
+          <span class="cross-summary">{{ log.说明 }}</span>
+        </li>
+      </ul>
+    </div>
 
     <!-- 跨模块关联面板 -->
     <div v-if="expandedRow && crossRefs" class="cross-ref-panel" data-testid="cross-ref-panel">
@@ -114,12 +155,33 @@
         <h3>登记{{ meta.entity }}</h3>
         <label v-for="field in meta.fields" :key="field" class="create-field">
           <span>{{ field }}</span>
-          <input v-model="createValues[field]" :data-testid="`create-${field}`" :required="meta.fields.slice(0, 3).includes(field)" />
+          <input v-model="createValues[field]" :data-testid="`create-${field}`" :required="meta.fields.slice(0, requiredCount).includes(field)" />
         </label>
         <div class="page-actions">
           <button class="btn" type="button" @click="showCreate = false">取消</button>
           <button class="btn primary" data-testid="submit-create" type="submit" :disabled="creating">
             {{ creating ? '提交中…' : '确认登记' }}
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- 部位级动作参数弹窗：如交接单的补报检查（部位+签名+到场时间） -->
+    <div v-if="actionParam" class="modal-backdrop" data-testid="action-param-modal">
+      <form class="modal" @submit.prevent="submitActionParams">
+        <h3>{{ actionParam.action }} · {{ actionParam.row.交接单编号 || actionParam.row.id }}</h3>
+        <label v-for="field in actionParam.fields" :key="field" class="create-field">
+          <span>{{ paramLabels[field] || field }}</span>
+          <input
+            v-model="actionParamValues[field]"
+            :data-testid="`param-${field}`"
+            :required="['part', 'signature', 'arrived_at'].includes(field)"
+          />
+        </label>
+        <div class="page-actions">
+          <button class="btn" type="button" @click="actionParam = null">取消</button>
+          <button class="btn primary" data-testid="submit-action-param" type="submit" :disabled="creating">
+            {{ creating ? '提交中…' : '确认执行' }}
           </button>
         </div>
       </form>
@@ -155,6 +217,49 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+// 交接单等模块必填字段多于 3 个时，由模块配置指定
+const requiredCount = meta.requiredCount ?? 3
+
+// 部位级动作参数弹窗
+type ActionParamState = { action: string; row: EntryRow; fields: string[] } | null
+const actionParam = ref<ActionParamState>(null)
+const actionParamValues = ref<Record<string, string>>({})
+const paramLabels: Record<string, string> = {
+  part: '检查部位',
+  signature: '检查签名',
+  arrived_at: '到场时间',
+  note: '补报说明',
+}
+
+// 交接单部位明细面板
+type HandoverPart = {
+  部位: string
+  部位状态: string
+  待办任务编号: string | null
+  补报签名: string
+  补报到场时间: string
+  领取时间: string
+  处置结果: string
+}
+type HandoverLog = { 时间: string; 动作: string; 说明: string }
+type PartDetail = EntryRow & {
+  交接单编号: string
+  对应桥梁: string
+  部位明细: HandoverPart[]
+  操作记录: HandoverLog[]
+}
+const detailRow = ref<number | null>(null)
+const partDetail = ref<PartDetail | null>(null)
+
+function toggleParts(row: EntryRow) {
+  if (detailRow.value === row.id) {
+    detailRow.value = null
+    partDetail.value = null
+    return
+  }
+  detailRow.value = Number(row.id)
+  partDetail.value = row as PartDetail
+}
 
 const expandedRow = ref<number | null>(null)
 const crossRefs = ref<{
@@ -231,12 +336,40 @@ async function submitCreate() {
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  const paramFields = meta.actionParams?.[action]
+  if (paramFields) {
+    // 部位级动作先收集参数（补报检查需要部位、签名、到场时间）
+    actionParam.value = { action, row, fields: paramFields }
+    actionParamValues.value = Object.fromEntries(paramFields.map((field) => [field, '']))
+    return
+  }
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
+  }
+}
+
+async function submitActionParams() {
+  if (!actionParam.value) return
+  creating.value = true
+  errorMessage.value = ''
+  try {
+    const result = await applyAction(
+      meta.key,
+      Number(actionParam.value.row.id),
+      actionParam.value.action,
+      { ...actionParamValues.value },
+    )
+    if (!result.ok) throw new Error(result.message)
+    actionParam.value = null
+    await reload()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '操作失败'
+  } finally {
+    creating.value = false
   }
 }
 
@@ -249,6 +382,12 @@ async function reload() {
     if (current !== requestNumber) return
     rows.value = payload.items
     total.value = payload.total
+    // 部位明细面板保持打开时同步最新状态
+    if (detailRow.value !== null) {
+      const latest = payload.items.find((item) => item.id === detailRow.value)
+      partDetail.value = (latest as PartDetail) ?? null
+      if (!latest) detailRow.value = null
+    }
   } catch (error) {
     if (current === requestNumber) errorMessage.value = error instanceof Error ? error.message : '业务列表读取失败'
   }
@@ -317,6 +456,22 @@ onMounted(reload)
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-list {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+}
+.log-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.log-time {
+  color: #94a3b8;
   white-space: nowrap;
 }
 </style>

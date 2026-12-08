@@ -40,16 +40,27 @@ class Store:
 
     @contextmanager
     def edit(self, module):
+        with self.edit_modules(module):
+            yield
+
+    @contextmanager
+    def edit_modules(self, *modules):
+        """一次事务内打开多个模块的记录，提交时逐模块写回。
+
+        交接单签收需要同时落交接单与巡检待办，单模块事务无法保证一致性，
+        因此把上下文持有值扩展为 {模块: 记录列表}。
+        """
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            records = {name: self.read(db, name) for name in modules}
+            token = self.active.set((db, set(modules), records))
             try:
                 yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                for name, rows in records.items():
+                    db.execute(
+                        "UPDATE modules SET records=? WHERE name=?",
+                        (json.dumps(rows, ensure_ascii=False), name),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -66,8 +77,10 @@ class Store:
     def rows(self, module):
         active = self.active.get()
         if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+            db, open_modules, records = active
+            if module in open_modules:
+                return records[module]
+            return self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 
@@ -156,6 +169,7 @@ class Store:
             "vibration_data": "记录编号",
             "displacement_data": "记录编号",
             "inspection_task": "任务编号",
+            "inspection_handover": "交接单编号",
             "defect_record": "病害编号",
             "repair_plan": "方案编号",
             "load_test": "试验编号",
@@ -180,7 +194,8 @@ class Store:
         """获取某个桥梁的所有关联业务数据。"""
         modules_to_check = [
             "sensor_deploy", "strain_data", "vibration_data", "displacement_data",
-            "inspection_task", "defect_record", "repair_plan", "load_test",
+            "inspection_task", "inspection_handover", "defect_record", "repair_plan",
+            "load_test",
             "corrosion_monitor", "cable_force", "temperature_monitor",
             "tendon_monitor", "damage_predict", "bearing_monitor",
             "wind_monitor", "expansion_joint", "crack_monitor",
